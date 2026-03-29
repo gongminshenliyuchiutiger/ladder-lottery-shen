@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>爬梯子抽籤神系統</title>
+    <!-- Font Awesome 6.5.1 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts: Inter & Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Outfit:wght@500;800&display=swap" rel="stylesheet">
+    <!-- html2canvas & SheetJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- App Container -->
+    <div class="app-container">
+        <header>
+            <h1><i class="fa-solid fa-bridge"></i> 爬梯子抽籤神系統</h1>
+            <p>爬上公平公正的梯子領取好運吧！</p>
+        </header>
+
+        <main>
+            <!-- Setup Section -->
+            <section id="setup-section" class="glass-card">
+                <div class="setup-header">
+                    <h2><i class="fa-solid fa-gear"></i> 設定名單</h2>
+                    <div class="input-group-row">
+                        <div class="input-group">
+                            <label><i class="fa-solid fa-users"></i> 參與人數</label>
+                            <input type="number" id="player-count" min="2" max="30" value="5">
+                        </div>
+                        <div class="input-group">
+                            <label><i class="fa-solid fa-trophy"></i> 獎項數量</label>
+                            <input type="number" id="prize-count" min="1" max="30" value="3">
+                        </div>
+                    </div>
+                    <div class="toggle-container">
+                        <button id="btn-toggle-edit" class="secondary-btn small pill">
+                            <i class="fa-solid fa-chevron-down"></i> 顯示/隱藏名單批次編輯
+                        </button>
+                    </div>
+                </div>
+
+                <div id="edit-details-container" class="collapsed">
+                    <!-- Batch Management -->
+                    <div id="batch-area" class="batch-area">
+                        <div class="batch-grid">
+                            <div class="batch-col">
+                                <label><i class="fa-solid fa-users-rectangle"></i> 參與者名單 (每行一個)</label>
+                                <textarea id="batch-players-input" placeholder="邱鯉魚&#10;秋刀魚&#10;公民神"></textarea>
+                            </div>
+                            <div class="batch-col">
+                                <label><i class="fa-solid fa-gift"></i> 獎項清單 (每行一個)</label>
+                                <textarea id="batch-prizes-input" placeholder="獎項 A&#10;獎項 B"></textarea>
+                            </div>
+                        </div>
+                        <div class="actions center">
+                            <button id="btn-apply-batch" class="secondary-btn small">
+                                <i class="fa-solid fa-sync"></i> 同步至清單
+                            </button>
+                            <button id="btn-export-json" class="tertiary-btn small">
+                                <i class="fa-solid fa-download"></i> 導出設定 (JSON)
+                            </button>
+                            <button id="btn-import-json" class="tertiary-btn small">
+                                <i class="fa-solid fa-upload"></i> 導入設定 (JSON)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <hr class="section-divider">
+
+                <div class="setup-grid">
+                    <div class="setup-col">
+                        <h3><i class="fa-solid fa-user-pen"></i> 參與者詳細編輯</h3>
+                        <div id="player-entries" class="entries-list"></div>
+                    </div>
+                    <div class="setup-col">
+                        <h3><i class="fa-solid fa-gift"></i> 獎項詳細編輯</h3>
+                        <div id="prize-entries" class="entries-list"></div>
+                    </div>
+                </div>
+
+                <div class="actions main-actions">
+                    <button id="btn-generate" class="primary-btn large neon-btn">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 準備就緒，生成梯子！
+                    </button>
+                </div>
+            </section>
+
+            <!-- Ladder Visualization Section -->
+            <section id="ladder-section" class="glass-card hidden">
+                <div class="ladder-header">
+                    <button id="btn-reset" class="back-link"><i class="fa-solid fa-chevron-left"></i> 修改名單</button>
+                    <div id="status-indicator" class="status-indicator">點擊參與者開始抽籤</div>
+                </div>
+
+                <div class="ladder-scroll-container">
+                    <div id="ladder-stage" class="ladder-stage">
+                        <div id="top-avatars" class="avatars-row"></div>
+                        <div class="ladder-svg-wrapper">
+                            <svg id="ladder-svg"></svg>
+                        </div>
+                        <div id="bottom-results" class="results-row"></div>
+                    </div>
+                </div>
+                
+                <div class="action-dock">
+                    <button id="btn-rerun" class="dock-btn secondary">
+                        <i class="fa-solid fa-shuffle"></i> 重新隨機
+                    </button>
+                    <button id="btn-run-all" class="dock-btn primary">
+                        <i class="fa-solid fa-fire-flame-curved"></i> 一鍵全開
+                    </button>
+                </div>
+
+                <div class="export-tray">
+                    <h3><i class="fa-solid fa-download"></i> 儲存結果</h3>
+                    <div class="tray-btns">
+                        <button id="btn-export-img" class="tray-btn img"><i class="fa-solid fa-image"></i> PNG</button>
+                        <button id="btn-export-word" class="tray-btn word"><i class="fa-solid fa-file-word"></i> Word</button>
+                        <button id="btn-export-excel" class="tray-btn excel"><i class="fa-solid fa-file-excel"></i> Excel</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Interactive Mascot (Left Bottom) -->
+    <div id="mascot-container" class="mascot-draggable">
+        <img src="image/LiyuChillGuy.svg" alt="Mascot Icon" id="mascot-img">
+    </div>
+
+    <footer>
+        <p>Copyright © Liyuchiutiger Gongminshen</p>
+    </footer>
+
+    <!-- Interactive Mascot -->
+    <div id="mascot-container" class="mascot-draggable">
+        <img src="image/LiyuChillGuy.svg" alt="Mascot Icon" id="mascot-img">
+    </div>
+
+    <!-- Main Logic Script -->
+    <script src="main.js"></script>
+</body>
+</html>
