@@ -28,6 +28,46 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnToggleEdit = document.getElementById('btn-toggle-edit');
     const editDetailsContainer = document.getElementById('edit-details-container');
 
+    // Theme Toggle Logic
+    const themeBtn = document.getElementById('theme-btn');
+    const body = document.body;
+    
+    // Check for saved theme, default to dark
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    if (savedTheme === 'light') {
+        body.classList.add('light-mode');
+        themeBtn.innerHTML = '<i class="fa-solid fa-sun"></i>';
+    } else {
+        body.classList.remove('light-mode');
+        themeBtn.innerHTML = '<i class="fa-solid fa-moon"></i>';
+    }
+
+    themeBtn.onclick = () => {
+        const isLight = body.classList.toggle('light-mode');
+        localStorage.setItem('theme', isLight ? 'light' : 'dark');
+        themeBtn.innerHTML = isLight 
+            ? '<i class="fa-solid fa-sun"></i>' 
+            : '<i class="fa-solid fa-moon"></i>';
+        
+        // Update status for accessibility/feedback
+        statusIndicator.textContent = isLight ? "已切換至明亮模式" : "已切換至深色模式";
+    };
+
+    // --- Background Decorations Generation ---
+    const bgDecor = document.getElementById('bg-decorations');
+    const iconTypes = ['fa-bridge', 'fa-stairs', 'fa-grip-lines', 'fa-bars'];
+    for (let i = 0; i < 20; i++) {
+        const icon = document.createElement('i');
+        icon.className = `fa-solid ${iconTypes[Math.floor(Math.random() * iconTypes.length)]} floating-icon`;
+        const size = Math.random() * 40 + 20;
+        icon.style.fontSize = `${size}px`;
+        icon.style.left = `${Math.random() * 100}%`;
+        icon.style.top = `${Math.random() * 100}%`;
+        icon.style.setProperty('--float-duration', `${Math.random() * 4 + 4}s`);
+        icon.style.animationDelay = `${Math.random() * 5}s`;
+        bgDecor.appendChild(icon);
+    }
+
     btnToggleEdit.onclick = () => {
         const isCollapsed = editDetailsContainer.classList.toggle('collapsed');
         btnToggleEdit.innerHTML = isCollapsed 
@@ -285,6 +325,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Repositive Draggable Mascot ---
     let isDragging = false, currentX, currentY, initialX, initialY, xOffset = 0, yOffset = 0;
 
+    // Load saved mascot position
+    const savedX = localStorage.getItem('mascotX');
+    const savedY = localStorage.getItem('mascotY');
+    if (savedX && savedY) {
+        xOffset = parseFloat(savedX);
+        yOffset = parseFloat(savedY);
+        mascot.style.transform = `translate3d(${xOffset}px, ${yOffset}px, 0)`;
+    }
+
     mascot.addEventListener("touchstart", dragStart, false);
     mascot.addEventListener("touchend", dragEnd, false);
     mascot.addEventListener("touchmove", drag, false);
@@ -307,6 +356,12 @@ document.addEventListener('DOMContentLoaded', () => {
         initialX = currentX;
         initialY = currentY;
         isDragging = false;
+        
+        // Save position
+        if (currentX !== undefined && currentY !== undefined) {
+            localStorage.setItem('mascotX', currentX);
+            localStorage.setItem('mascotY', currentY);
+        }
     }
 
     function drag(e) {
@@ -339,7 +394,8 @@ document.addEventListener('DOMContentLoaded', () => {
         XLSX.writeFile(wb, getFname('xlsx'));
     };
     document.getElementById('btn-export-img').onclick = () => {
-        html2canvas(document.querySelector(".ladder-scroll-container"), { backgroundColor: '#0c0c0e', scale: 2, useCORS: true }).then(canvas => {
+        const bgColor = body.classList.contains('light-mode') ? '#f8f9fa' : '#0c0c0e';
+        html2canvas(document.querySelector(".ladder-scroll-container"), { backgroundColor: bgColor, scale: 2, useCORS: true }).then(canvas => {
             const a = document.createElement('a'); a.href = canvas.toDataURL(); a.download = getFname('png'); a.click();
         });
     };
