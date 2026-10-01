@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnApplyBatch = document.getElementById('btn-apply-batch');
     const btnExportJson = document.getElementById('btn-export-json');
     const btnImportJson = document.getElementById('btn-import-json');
+    const jsonFileInput = document.getElementById('json-file-input');
     const batchPlayersInput = document.getElementById('batch-players-input');
     const batchPrizesInput = document.getElementById('batch-prizes-input');
 
@@ -73,6 +74,18 @@ document.addEventListener('DOMContentLoaded', () => {
         btnToggleEdit.innerHTML = isCollapsed 
             ? '<i class="fa-solid fa-chevron-down"></i> 顯示名單批次編輯' 
             : '<i class="fa-solid fa-chevron-up"></i> 隱藏名單批次編輯';
+
+        // 展開時若批次框為空，自動載入當前詳細名單
+        if (!isCollapsed) {
+            if (!batchPlayersInput.value.trim()) {
+                const currentPlayers = Array.from(playerEntries.querySelectorAll('input')).map(i => i.value);
+                if (currentPlayers.length) batchPlayersInput.value = currentPlayers.join('\n');
+            }
+            if (!batchPrizesInput.value.trim()) {
+                const currentPrizes = Array.from(prizeEntries.querySelectorAll('input')).map(i => i.value);
+                if (currentPrizes.length) batchPrizesInput.value = currentPrizes.join('\n');
+            }
+        }
     };
 
     let players = [], prizes = [], ladderData = { columns: 0, rows: 20, bars: [] }, ladderOutcomes = [];
@@ -85,12 +98,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const pc = parseInt(playerCountInput.value) || 2;
         const prizeC = parseInt(prizeCountInput.value) || 1;
         
+        // 暫存現有的參與者與獎項名稱，避免更新數量時被重置清空
+        const existingPlayers = Array.from(playerEntries.querySelectorAll('input')).map(i => i.value);
+        const existingPrizes = Array.from(prizeEntries.querySelectorAll('input')).map(i => i.value);
+
         playerEntries.innerHTML = ''; prizeEntries.innerHTML = '';
         for (let i = 0; i < pc; i++) {
-            playerEntries.innerHTML += `<div class="entry-item"><span>${i+1}</span><input type="text" value="參與者 ${i+1}"></div>`;
+            const val = existingPlayers[i] !== undefined ? existingPlayers[i] : `參與者 ${i+1}`;
+            playerEntries.innerHTML += `<div class="entry-item"><span>${i+1}</span><input type="text" value="${val}"></div>`;
         }
         for (let i = 0; i < prizeC; i++) {
-            prizeEntries.innerHTML += `<div class="entry-item"><span>${i+1}</span><input type="text" value="獎項 ${String.fromCharCode(65 + i)}"></div>`;
+            const val = existingPrizes[i] !== undefined ? existingPrizes[i] : `獎項 ${String.fromCharCode(65 + i)}`;
+            prizeEntries.innerHTML += `<div class="entry-item"><span>${i+1}</span><input type="text" value="${val}"></div>`;
         }
     }
 
@@ -99,20 +118,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Batch & JSON Management ---
     btnApplyBatch.onclick = () => {
-        const pLines = batchPlayersInput.value.trim().split('\n').filter(l => l.trim());
-        const prLines = batchPrizesInput.value.trim().split('\n').filter(l => l.trim());
+        const pLines = batchPlayersInput.value.trim().split('\n').map(l => l.trim()).filter(l => l);
+        const prLines = batchPrizesInput.value.trim().split('\n').map(l => l.trim()).filter(l => l);
+
+        if (!pLines.length && !prLines.length) {
+            alert('請先在參與者名單或獎項清單中輸入內容！');
+            return;
+        }
+
+        // 先設定數量
         if (pLines.length) {
             playerCountInput.value = pLines.length;
-            updateEntries();
-            const inputs = playerEntries.querySelectorAll('input');
-            pLines.forEach((name, i) => { if (inputs[i]) inputs[i].value = name.trim(); });
         }
         if (prLines.length) {
             prizeCountInput.value = prLines.length;
-            updateEntries();
-            const inputs = prizeEntries.querySelectorAll('input');
-            prLines.forEach((name, i) => { if (inputs[i]) inputs[i].value = name.trim(); });
         }
+
+        // 僅執行一次 DOM 更新，防止重複重繪導致已賦值的資料被清空
+        updateEntries();
+
+        // 將批次名單與獎項賦值
+        if (pLines.length) {
+            const inputs = playerEntries.querySelectorAll('input');
+            pLines.forEach((name, i) => { if (inputs[i]) inputs[i].value = name; });
+        }
+        if (prLines.length) {
+            const inputs = prizeEntries.querySelectorAll('input');
+            prLines.forEach((name, i) => { if (inputs[i]) inputs[i].value = name; });
+        }
+
+        // 成功反饋效果
+        const originalHtml = btnApplyBatch.innerHTML;
+        btnApplyBatch.innerHTML = '<i class="fa-solid fa-check"></i> 已成功同步！';
+        btnApplyBatch.style.borderColor = '#00d2ff';
+        btnApplyBatch.style.boxShadow = '0 0 15px rgba(0, 210, 255, 0.4)';
+        setTimeout(() => {
+            btnApplyBatch.innerHTML = originalHtml;
+            btnApplyBatch.style.borderColor = '';
+            btnApplyBatch.style.boxShadow = '';
+        }, 1500);
     };
 
     btnExportJson.onclick = () => {
@@ -124,30 +168,75 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     btnImportJson.onclick = () => {
-        const input = document.createElement('input');
-        input.type = 'file'; input.accept = '.json';
-        input.onchange = e => {
-            const file = e.target.files[0];
+        if (jsonFileInput) {
+            jsonFileInput.value = '';
+            jsonFileInput.click();
+        }
+    };
+
+    if (jsonFileInput) {
+        jsonFileInput.onchange = e => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+
             const reader = new FileReader();
             reader.onload = event => {
-                const data = JSON.parse(event.target.result);
-                if (data.players) {
-                    playerCountInput.value = data.players.length;
+                try {
+                    const data = JSON.parse(event.target.result);
+                    const hasPlayers = Array.isArray(data.players) && data.players.length > 0;
+                    const hasPrizes = Array.isArray(data.prizes) && data.prizes.length > 0;
+
+                    if (!hasPlayers && !hasPrizes) {
+                        alert('導入失敗：JSON 檔案中找不到有效的 players 或 prizes 清單！');
+                        return;
+                    }
+
+                    // 1. 同步更新計數
+                    if (hasPlayers) {
+                        playerCountInput.value = data.players.length;
+                    }
+                    if (hasPrizes) {
+                        prizeCountInput.value = data.prizes.length;
+                    }
+
+                    // 2. 僅執行一次 DOM 更新
                     updateEntries();
-                    const inputs = playerEntries.querySelectorAll('input');
-                    data.players.forEach((p, i) => { if (inputs[i]) inputs[i].value = p; });
+
+                    // 3. 填入詳細編輯清單，並同步至批次文字框
+                    if (hasPlayers) {
+                        const inputs = playerEntries.querySelectorAll('input');
+                        data.players.forEach((p, i) => { if (inputs[i]) inputs[i].value = p; });
+                        batchPlayersInput.value = data.players.join('\n');
+                    }
+                    if (hasPrizes) {
+                        const inputs = prizeEntries.querySelectorAll('input');
+                        data.prizes.forEach((p, i) => { if (inputs[i]) inputs[i].value = p; });
+                        batchPrizesInput.value = data.prizes.join('\n');
+                    }
+
+                    // 4. 按鈕即時反饋
+                    const originalHtml = btnImportJson.innerHTML;
+                    btnImportJson.innerHTML = '<i class="fa-solid fa-check"></i> 導入成功！';
+                    btnImportJson.style.borderColor = '#00d2ff';
+                    btnImportJson.style.color = '#00d2ff';
+                    btnImportJson.style.boxShadow = '0 0 15px rgba(0, 210, 255, 0.4)';
+                    setTimeout(() => {
+                        btnImportJson.innerHTML = originalHtml;
+                        btnImportJson.style.borderColor = '';
+                        btnImportJson.style.color = '';
+                        btnImportJson.style.boxShadow = '';
+                    }, 1500);
+
+                } catch (err) {
+                    alert('導入失敗：無法解析 JSON 檔案，請確認格式正確！\n錯誤訊息：' + err.message);
                 }
-                if (data.prizes) {
-                    prizeCountInput.value = data.prizes.length;
-                    updateEntries();
-                    const inputs = prizeEntries.querySelectorAll('input');
-                    data.prizes.forEach((p, i) => { if (inputs[i]) inputs[i].value = p; });
-                }
+            };
+            reader.onerror = () => {
+                alert('讀取檔案失敗，請再試一次！');
             };
             reader.readAsText(file);
         };
-        input.click();
-    };
+    }
 
     function saveFile(content, filename, type) {
         const blob = new Blob([content], {type});
